@@ -133,14 +133,13 @@ pub(super) fn qcontent(input: &str) -> IResult<&str, char> {
 fn quoted_string(input: &str) -> IResult<&str, String> {
     delimited(
         rfc2234::dquote,
-        fold_many0(pair(fws, qcontent), String::new, |mut acc, (ws, c)| {
-            if let Some(ws_char) = ws {
-                acc.push(ws_char);
-            }
+        // White space in a quoted-string is part of its content, so all of it
+        // is kept.
+        fold_many0(alt((rfc2234::wsp, qcontent)), String::new, |mut acc, c| {
             acc.push(c);
             acc
         }),
-        preceded(fws, rfc2234::dquote),
+        rfc2234::dquote,
     )
     .parse(input)
 }

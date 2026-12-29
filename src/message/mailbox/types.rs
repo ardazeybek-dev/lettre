@@ -359,7 +359,9 @@ impl FromStr for Mailboxes {
 
 // https://datatracker.ietf.org/doc/html/rfc2822#section-3.2.6
 fn write_word(f: &mut Formatter<'_>, s: &str) -> FmtResult {
-    if s.as_bytes().iter().copied().all(is_valid_atom_char) {
+    // Between atoms, a tab or repeated spaces mean the same as a single space.
+    let has_only_single_spaces = !s.contains('\t') && !s.contains("  ");
+    if has_only_single_spaces && s.as_bytes().iter().copied().all(is_valid_atom_char) {
         f.write_str(s)
     } else {
         // Quoted string: https://datatracker.ietf.org/doc/html/rfc2822#section-3.2.5
@@ -491,6 +493,22 @@ mod test {
         assert_eq!(formatted, "\"Foo  Bar\" <kayo@example.com>");
         assert!(!formatted.contains('\r'));
         assert!(!formatted.contains('\n'));
+    }
+
+    #[test]
+    fn mailbox_keeps_spaces_in_name() {
+        for name in ["Foo  Bar", "Foo\tBar", "Last,   First", "a \t b"] {
+            let mailbox = Mailbox::new(Some(name.into()), "kayo@example.com".parse().unwrap());
+            let formatted = mailbox.to_string();
+            assert_eq!(formatted, format!("\"{name}\" <kayo@example.com>"));
+            assert_eq!(formatted.parse::<Mailbox>().unwrap(), mailbox);
+        }
+
+        // Without quotes, repeated spaces are the same as a single one.
+        assert_eq!(
+            "Foo  Bar <kayo@example.com>".parse::<Mailbox>().unwrap(),
+            Mailbox::new(Some("Foo Bar".into()), "kayo@example.com".parse().unwrap())
+        );
     }
 
     #[test]
